@@ -1,0 +1,106 @@
+@page "/solution3"
+@rendermode InteractiveServer
+@using BlazorPrerenderingSample.Models
+@using BlazorPrerenderingSample.Services
+@using BlazorPrerenderingSample.Components.Shared
+@using Microsoft.JSInterop
+@inject ITodoService TodoService
+@inject IJSRuntime JS
+@inject PersistentComponentState ApplicationState
+@implements IDisposable
+
+<PageTitle>解決策3（OnAfterRenderAsync）</PageTitle>
+
+<h1>解決策3ページ</h1>
+
+<div class="alert alert-success">
+    <strong>✅ 解決策3：</strong>
+    このページでは、<code>OnAfterRenderAsync</code> でデータを取得することで、
+    プレレンダリングフェーズでは API を呼び出さず、インタラクティブフェーズで <strong>1回のみ API 呼び出し</strong> を行います。
+</div>
+
+<div class="alert alert-info">
+    <strong>📊 API 呼び出し回数：</strong> <span class="badge bg-success">@callCount 回</span>
+    <br />
+    <small>ブラウザのコンソール（F12）を開いて、ログを確認してください。</small>
+</div>
+
+<h2>仕組み</h2>
+<ol>
+    <li><strong>プレレンダリングフェーズ</strong>：OnAfterRenderAsync は実行されない（API 呼び出しなし）</li>
+    <li><strong>インタラクティブフェーズ</strong>：OnAfterRenderAsync の firstRender で API を呼び出す（1回のみ）</li>
+    <li><strong>StateHasChanged()</strong>：データ取得後に UI を更新</li>
+</ol>
+
+<div class="alert alert-warning">
+    <strong>⚠️ トレードオフ：</strong>
+    <ul class="mb-0">
+        <li><strong>メリット</strong>：API 呼び出しが1回で済み、プレレンダリングされた HTML が表示される</li>
+        <li><strong>デメリット</strong>：初期 HTML にはデータが含まれず、ローディング表示が必要（SEO に不利）</li>
+    </ul>
+</div>
+
+<h2>Todo リスト</h2>
+<TodoListDisplay Todos="@todos" />
+
+@code {
+    private List<Todo>? todos;
+    private int callCount = 0;
+    private List<string> logs = new();
+    private PersistingComponentStateSubscription persistingSubscription;
+
+    protected override void OnInitialized()
+    {
+        var timestamp = DateTime.Now.ToString("HH:mm:ss.fff");
+
+        // 永続化登録
+        persistingSubscription = ApplicationState.RegisterOnPersisting(PersistCallCount);
+
+        // 既に保存されているカウントがあれば復元
+        if (ApplicationState.TryTakeFromJson<int>("solution3CallCount", out var restored))
+        {
+            callCount = restored;
+        }
+
+        // ログを記録（後でJSに出力）
+        logs.Add($"[{timestamp}] 🟣 Solution3.razor - OnInitialized 呼び出し");
+        logs.Add($"[{timestamp}] 🟣 Solution3.razor - データ取得は OnAfterRenderAsync で行います");
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            var timestamp = DateTime.Now.ToString("HH:mm:ss.fff");
+
+            // ブラウザコンソールにログを出力
+            foreach (var log in logs)
+            {
+                await JS.InvokeVoidAsync("console.log", log);
+            }
+
+            callCount++;
+
+            // インタラクティブフェーズでのみ実行される（プレレンダリング時は OnAfterRenderAsync は呼ばれない）
+            await JS.InvokeVoidAsync("console.log", $"[{timestamp}] 🟣 Solution3.razor - OnAfterRenderAsync firstRender 開始");
+            await JS.InvokeVoidAsync("console.log", $"[{timestamp}] 🟣 Solution3.razor - GetTodosAsync を呼び出します... (#{callCount})");
+
+            todos = await TodoService.GetTodosAsync();
+
+            await JS.InvokeVoidAsync("console.log", $"[{DateTime.Now:HH:mm:ss.fff}] 🟣 Solution3.razor - GetTodosAsync 完了");
+
+            StateHasChanged(); // データを表示
+        }
+    }
+
+    private Task PersistCallCount()
+    {
+        ApplicationState.PersistAsJson("solution3CallCount", callCount);
+        return Task.CompletedTask;
+    }
+
+    public void Dispose()
+    {
+        persistingSubscription.Dispose();
+    }
+}

@@ -1,0 +1,51 @@
+﻿@page "/"
+@rendermode InteractiveServer
+
+<PageTitle>Blazor プレレンダリング サンプル</PageTitle>
+
+<h1>Blazor プレレンダリング サンプル</h1>
+
+<p>このサンプルは、Blazor Web App におけるプレレンダリングの動作を確認するためのシンプルなデモです。</p>
+
+<h2>プレレンダリングとは？</h2>
+<p>
+    Blazor の Interactive Server モードでは、初回ページロード時に以下の2つのフェーズが実行されます：
+</p>
+<ol>
+    <li><strong>プレレンダリングフェーズ</strong>：静的な HTML を生成（OnInitializedAsync が実行される）</li>
+    <li><strong>インタラクティブフェーズ</strong>：SignalR 接続確立後に再度実行（OnInitializedAsync が再実行される）</li>
+</ol>
+<p>
+    この2つのフェーズにより、<code>OnInitializedAsync</code> 内の処理が <strong>2回実行</strong> されます。
+</p>
+
+<h2>デモページ</h2>
+
+<h3>個別ページ</h3>
+<ul>
+    <li>
+        <a href="/problem" target="_blank">問題再現ページ</a> - プレレンダリングにより API が2回呼ばれる問題を確認
+    </li>
+    <li>
+        <a href="/solution1" target="_blank">解決策1（PersistentComponentState）</a> - データを永続化して API 呼び出しを1回に抑制（推奨）⭐⭐⭐
+    </li>
+    <li>
+        <a href="/solution2" target="_blank">解決策2（プレレンダリング無効化）</a> - プレレンダリングを無効にして API 呼び出しを1回に抑制 ⭐⭐
+    </li>
+    <li>
+        <a href="/solution3" target="_blank">解決策3（OnAfterRenderAsync）</a> - OnAfterRenderAsync でデータ取得して API 呼び出しを1回に抑制 ⭐
+    </li>
+</ul>
+
+<div class="alert alert-secondary mt-3">
+    補足：子コンポーネントにする場合 - <a href="/comparison" target="_blank" class="alert-link">比較ページ</a>で全アプローチを1つのページで同時表示して比較できます
+</div>
+
+<div class="alert alert-info mt-4">
+    <strong>確認方法：</strong>
+    <ul class="mb-0">
+        <li>各ページを開いた際のブラウザ開発者ツールのコンソールを確認してください</li>
+        <li>サーバー側のコンソール出力も確認できます（Visual Studio または dotnet run の実行ターミナル）</li>
+        <li>API 呼び出しには2秒の遅延が設定されているため、動作がわかりやすくなっています</li>
+    </ul>
+</div>

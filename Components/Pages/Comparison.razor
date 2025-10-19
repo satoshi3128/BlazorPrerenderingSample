@@ -1,0 +1,78 @@
+@page "/comparison"
+@rendermode InteractiveServer
+@using BlazorPrerenderingSample.Components.Shared
+
+<PageTitle>比較ページ（全アプローチを同時表示）</PageTitle>
+
+<h1 class="mb-3">比較ページ（全アプローチを同時表示）</h1>
+
+<div class="alert alert-info py-2 mb-3">
+    <strong>📊 このページについて：</strong>
+    問題再現と3つの解決策を同時表示。ブラウザコンソール（F12）でログを確認してください。
+</div>
+
+<div class="alert alert-danger py-2 mb-3">
+    <strong>⚠️ 制限事項：</strong>
+    子コンポーネントは親のrendermodeを継承するため、Solution2も2回実行されます。
+    真の動作は <a href="/solution2" target="_blank" class="alert-link">/solution2</a> で確認できます。
+</div>
+
+<div class="row">
+    <div class="col-md-6 mb-3">
+        <ProblemComponent />
+    </div>
+    <div class="col-md-6 mb-3">
+        <Solution1Component />
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-6 mb-3">
+        <Solution2Component />
+    </div>
+    <div class="col-md-6 mb-3">
+        <Solution3Component />
+    </div>
+</div>
+
+<h2 class="mt-3 mb-2">比較結果の見方</h2>
+<table class="table table-bordered table-sm">
+    <thead>
+        <tr>
+            <th>アプローチ</th>
+            <th>API 呼び出し回数</th>
+            <th>特徴</th>
+            <th>推奨度</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr class="table-danger">
+            <td><strong>問題（プレレンダリング）</strong></td>
+            <td><span class="badge bg-danger">2回</span></td>
+            <td>プレレンダリング + インタラクティブで2回実行される</td>
+            <td>❌ 問題あり</td>
+        </tr>
+        <tr class="table-success">
+            <td><strong>解決策1（PersistentComponentState）</strong></td>
+            <td><span class="badge bg-success">1回</span></td>
+            <td>データを永続化してフェーズ間で共有。SEOにも有利</td>
+            <td>⭐⭐⭐ 推奨</td>
+        </tr>
+        <tr class="table-warning">
+            <td><strong>解決策2（プレレンダリング無効化）</strong></td>
+            <td><span class="badge bg-danger">2回 *</span></td>
+            <td>* この比較ページ内では<strong>親のrendermodeを継承</strong>するため2回実行。個別ページ /solution2 では1回のみ</td>
+            <td>❌ トップレベル専用</td>
+        </tr>
+        <tr class="table-primary">
+            <td><strong>解決策3（OnAfterRenderAsync）</strong></td>
+            <td><span class="badge bg-primary">1回</span></td>
+            <td>レンダリング後にデータ取得。初期HTMLにデータなし</td>
+            <td>⭐ 限定的</td>
+        </tr>
+    </tbody>
+</table>
+
+@code {
+
+}

@@ -1,0 +1,76 @@
+@using BlazorPrerenderingSample.Models
+@using BlazorPrerenderingSample.Services
+@using Microsoft.JSInterop
+@inject ITodoService TodoService
+@inject PersistentComponentState ApplicationState
+@inject IJSRuntime JS
+@implements IDisposable
+
+<div class="card">
+    <div class="card-header bg-success text-white py-2">
+        <h6 class="mb-0">✅ 解決策1（PersistentComponentState）⭐⭐⭐</h6>
+    </div>
+    <div class="card-body py-2">
+        <div class="alert alert-success mb-2 py-1">
+            <small><strong>API 呼び出し:</strong> <span class="badge bg-success">@callCount 回</span></small>
+        </div>
+        <TodoListDisplay Todos="@todos" />
+    </div>
+</div>
+
+@code {
+    private List<Todo>? todos;
+    private PersistingComponentStateSubscription persistingSubscription;
+    private int callCount = 0;
+    private List<string> logs = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var timestamp = DateTime.Now.ToString("HH:mm:ss.fff");
+
+        logs.Add($"[{timestamp}] 🟢 Solution1Component - OnInitializedAsync 開始");
+
+        persistingSubscription = ApplicationState.RegisterOnPersisting(PersistData);
+
+        if (ApplicationState.TryTakeFromJson<int>("comparisonSolution1CallCount", out var restoredCount))
+        {
+            callCount = restoredCount;
+        }
+
+        if (ApplicationState.TryTakeFromJson<List<Todo>>("comparisonSolution1Todos", out var restored))
+        {
+            logs.Add($"[{timestamp}] 🟢 Solution1Component - データを復元（API 呼び出しなし）");
+            todos = restored;
+        }
+        else
+        {
+            callCount++;
+            logs.Add($"[{timestamp}] 🟢 Solution1Component - GetTodosAsync を呼び出します... (#{callCount})");
+            todos = await TodoService.GetTodosAsync();
+            logs.Add($"[{timestamp}] 🟢 Solution1Component - GetTodosAsync 完了");
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && logs.Count > 0)
+        {
+            foreach (var log in logs)
+            {
+                await JS.InvokeVoidAsync("console.log", log);
+            }
+        }
+    }
+
+    private Task PersistData()
+    {
+        ApplicationState.PersistAsJson("comparisonSolution1Todos", todos);
+        ApplicationState.PersistAsJson("comparisonSolution1CallCount", callCount);
+        return Task.CompletedTask;
+    }
+
+    public void Dispose()
+    {
+        persistingSubscription.Dispose();
+    }
+}

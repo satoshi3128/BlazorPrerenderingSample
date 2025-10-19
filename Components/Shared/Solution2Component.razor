@@ -1,0 +1,78 @@
+<!--
+  重要：子コンポーネントでは @@rendermode 指定は効きません。
+  親ページ (Comparison.razor) の rendermode を継承します。
+
+  このコンポーネントは Comparison.razor 内では prerender: true で動作し、
+  2回API呼び出しが発生します（親のrendermodeが優先される仕様の実証）。
+
+  prerender: false の効果は /solution2 個別ページでのみ確認できます。
+-->
+@using BlazorPrerenderingSample.Models
+@using BlazorPrerenderingSample.Services
+@using Microsoft.JSInterop
+@inject ITodoService TodoService
+@inject IJSRuntime JS
+@inject PersistentComponentState ApplicationState
+@implements IDisposable
+
+<div class="card">
+    <div class="card-header bg-info text-white py-2">
+        <h6 class="mb-0">❌ 解決策2（プレレンダリング無効化）</h6>
+    </div>
+    <div class="card-body py-2">
+        <div class="alert alert-info mb-2 py-1">
+            <small><strong>API 呼び出し:</strong> <span class="badge bg-info">@callCount 回</span></small>
+        </div>
+        <TodoListDisplay Todos="@todos" />
+    </div>
+</div>
+
+@code {
+    private List<Todo>? todos;
+    private int callCount = 0;
+    private List<string> logs = new();
+    private PersistingComponentStateSubscription persistingSubscription;
+
+    protected override async Task OnInitializedAsync()
+    {
+        persistingSubscription = ApplicationState.RegisterOnPersisting(PersistCallCount);
+
+        if (ApplicationState.TryTakeFromJson<int>("comparisonSolution2CallCount", out var restored))
+        {
+            callCount = restored;
+        }
+
+        callCount++;
+        var timestamp = DateTime.Now.ToString("HH:mm:ss.fff");
+
+        logs.Add($"[{timestamp}] 🟡 Solution2Component - OnInitializedAsync 呼び出し #{callCount}");
+        logs.Add($"[{timestamp}] 🟡 Solution2Component - 親ページのrendermode（prerender: true）を継承");
+        logs.Add($"[{timestamp}] 🟡 Solution2Component - GetTodosAsync を呼び出します...");
+
+        todos = await TodoService.GetTodosAsync();
+
+        logs.Add($"[{timestamp}] 🟡 Solution2Component - GetTodosAsync 完了");
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && logs.Count > 0)
+        {
+            foreach (var log in logs)
+            {
+                await JS.InvokeVoidAsync("console.log", log);
+            }
+        }
+    }
+
+    private Task PersistCallCount()
+    {
+        ApplicationState.PersistAsJson("comparisonSolution2CallCount", callCount);
+        return Task.CompletedTask;
+    }
+
+    public void Dispose()
+    {
+        persistingSubscription.Dispose();
+    }
+}

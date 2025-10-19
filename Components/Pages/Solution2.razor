@@ -1,0 +1,100 @@
+@page "/solution2"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using BlazorPrerenderingSample.Models
+@using BlazorPrerenderingSample.Services
+@using BlazorPrerenderingSample.Components.Shared
+@using Microsoft.JSInterop
+@inject ITodoService TodoService
+@inject IJSRuntime JS
+@inject PersistentComponentState ApplicationState
+@implements IDisposable
+
+<PageTitle>解決策2（プレレンダリング無効化）</PageTitle>
+
+<h1>解決策2ページ</h1>
+
+<div class="alert alert-success">
+    <strong>✅ 解決策2：</strong>
+    このページでは、<code>@@rendermode</code> でプレレンダリングを無効化することで、
+    OnInitializedAsync が <strong>1回のみ実行</strong> され、API 呼び出しも <strong>1回に抑制</strong> されます。
+</div>
+
+<div class="alert alert-info">
+    <strong>📊 API 呼び出し回数：</strong> <span class="badge bg-success">@callCount 回</span>
+    <br />
+    <small>ブラウザのコンソール（F12）を開いて、ログを確認してください。</small>
+</div>
+
+<h2>仕組み</h2>
+<ol>
+    <li><strong>プレレンダリング無効化</strong>：<code>@@rendermode="@@(new InteractiveServerRenderMode(prerender: false))"</code> を指定</li>
+    <li><strong>インタラクティブフェーズのみ</strong>：SignalR 接続後に OnInitializedAsync が1回だけ実行</li>
+    <li><strong>初期表示の遅延</strong>：プレレンダリングされた HTML がないため、接続確立まで待機が発生</li>
+</ol>
+
+<div class="alert alert-warning">
+    <strong>⚠️ トレードオフ：</strong>
+    <ul class="mb-0">
+        <li><strong>メリット</strong>：API 呼び出しが1回で済み、実装がシンプル</li>
+        <li><strong>デメリット</strong>：初期表示が遅くなり、SEO に不利（HTML が空）</li>
+    </ul>
+</div>
+
+<h2>Todo リスト</h2>
+<TodoListDisplay Todos="@todos" />
+
+@code {
+    private List<Todo>? todos;
+    private int callCount = 0;
+    private List<string> logs = new();
+    private PersistingComponentStateSubscription persistingSubscription;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // 永続化登録
+        persistingSubscription = ApplicationState.RegisterOnPersisting(PersistCallCount);
+
+        // 既に保存されているカウントがあれば復元
+        if (ApplicationState.TryTakeFromJson<int>("solution2CallCount", out var restored))
+        {
+            callCount = restored;
+        }
+
+        callCount++;
+        var timestamp = DateTime.Now.ToString("HH:mm:ss.fff");
+
+        // ログを記録（後でJSに出力）
+        logs.Add($"[{timestamp}] 🟡 Solution2.razor - OnInitializedAsync 呼び出し #{callCount}");
+        logs.Add($"[{timestamp}] 🟡 Solution2.razor - プレレンダリング無効のため、この処理は1回のみ実行されます");
+
+        // プレレンダリングが無効化されているため、この処理は1回のみ実行される
+        logs.Add($"[{timestamp}] 🟡 Solution2.razor - GetTodosAsync を呼び出します...");
+
+        todos = await TodoService.GetTodosAsync();
+
+        logs.Add($"[{timestamp}] 🟡 Solution2.razor - GetTodosAsync 完了");
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && logs.Count > 0)
+        {
+            // インタラクティブフェーズでブラウザコンソールにログを出力
+            foreach (var log in logs)
+            {
+                await JS.InvokeVoidAsync("console.log", log);
+            }
+        }
+    }
+
+    private Task PersistCallCount()
+    {
+        ApplicationState.PersistAsJson("solution2CallCount", callCount);
+        return Task.CompletedTask;
+    }
+
+    public void Dispose()
+    {
+        persistingSubscription.Dispose();
+    }
+}

@@ -1,0 +1,85 @@
+@page "/problem"
+@rendermode InteractiveServer
+@using BlazorPrerenderingSample.Models
+@using BlazorPrerenderingSample.Services
+@using BlazorPrerenderingSample.Components.Shared
+@using Microsoft.JSInterop
+@inject ITodoService TodoService
+@inject IJSRuntime JS
+@inject PersistentComponentState ApplicationState
+@implements IDisposable
+
+<PageTitle>問題再現</PageTitle>
+
+<h1>問題再現ページ</h1>
+
+<div class="alert alert-warning">
+    <strong>⚠️ 問題：</strong>
+    このページでは、プレレンダリングにより <code>OnInitializedAsync</code> が2回実行され、
+    API が <strong>2回呼び出されます</strong>。
+</div>
+
+<div class="alert alert-info">
+    <strong>📊 API 呼び出し回数：</strong> <span class="badge bg-danger">@callCount 回</span>
+    <br />
+    <small>ブラウザのコンソール（F12）を開いて、ログを確認してください。</small>
+</div>
+
+<h2>Todo リスト</h2>
+<TodoListDisplay Todos="@todos" />
+
+@code {
+    private List<Todo>? todos;
+    private int callCount = 0;
+    private List<string> logs = new();
+    private PersistingComponentStateSubscription persistingSubscription;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // 永続化登録
+        persistingSubscription = ApplicationState.RegisterOnPersisting(PersistCallCount);
+
+        // 既に保存されているカウントがあれば復元（インタラクティブフェーズ）
+        if (ApplicationState.TryTakeFromJson<int>("problemCallCount", out var restored))
+        {
+            callCount = restored;
+        }
+
+        callCount++;
+        var timestamp = DateTime.Now.ToString("HH:mm:ss.fff");
+
+        // ログを記録（後でJSに出力）
+        logs.Add($"[{timestamp}] 🔴 Problem.razor - OnInitializedAsync 呼び出し #{callCount}");
+
+        // この処理は2回実行される（プレレンダリング + インタラクティブ）
+        // そのため、GetTodosAsync も2回呼ばれる
+        logs.Add($"[{timestamp}] 🔴 Problem.razor - GetTodosAsync を呼び出します...");
+
+        todos = await TodoService.GetTodosAsync();
+
+        logs.Add($"[{timestamp}] 🔴 Problem.razor - GetTodosAsync 完了");
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && logs.Count > 0)
+        {
+            // プレレンダリング後、インタラクティブフェーズでブラウザコンソールにログを出力
+            foreach (var log in logs)
+            {
+                await JS.InvokeVoidAsync("console.log", log);
+            }
+        }
+    }
+
+    private Task PersistCallCount()
+    {
+        ApplicationState.PersistAsJson("problemCallCount", callCount);
+        return Task.CompletedTask;
+    }
+
+    public void Dispose()
+    {
+        persistingSubscription.Dispose();
+    }
+}

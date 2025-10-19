@@ -1,0 +1,76 @@
+@using BlazorPrerenderingSample.Models
+@using BlazorPrerenderingSample.Services
+@using Microsoft.JSInterop
+@inject ITodoService TodoService
+@inject IJSRuntime JS
+@inject PersistentComponentState ApplicationState
+@implements IDisposable
+
+<div class="card">
+    <div class="card-header bg-primary text-white py-2">
+        <h6 class="mb-0">✅ 解決策3（OnAfterRenderAsync）⭐</h6>
+    </div>
+    <div class="card-body py-2">
+        <div class="alert alert-primary mb-2 py-1">
+            <small><strong>API 呼び出し:</strong> <span class="badge bg-primary">@callCount 回</span></small>
+        </div>
+        <TodoListDisplay Todos="@todos" />
+    </div>
+</div>
+
+@code {
+    private List<Todo>? todos;
+    private int callCount = 0;
+    private List<string> logs = new();
+    private PersistingComponentStateSubscription persistingSubscription;
+
+    protected override void OnInitialized()
+    {
+        var timestamp = DateTime.Now.ToString("HH:mm:ss.fff");
+
+        persistingSubscription = ApplicationState.RegisterOnPersisting(PersistCallCount);
+
+        if (ApplicationState.TryTakeFromJson<int>("comparisonSolution3CallCount", out var restored))
+        {
+            callCount = restored;
+        }
+
+        logs.Add($"[{timestamp}] 🟣 Solution3Component - OnInitialized 呼び出し");
+        logs.Add($"[{timestamp}] 🟣 Solution3Component - データ取得は OnAfterRenderAsync で行います");
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            var timestamp = DateTime.Now.ToString("HH:mm:ss.fff");
+
+            foreach (var log in logs)
+            {
+                await JS.InvokeVoidAsync("console.log", log);
+            }
+
+            callCount++;
+
+            await JS.InvokeVoidAsync("console.log", $"[{timestamp}] 🟣 Solution3Component - OnAfterRenderAsync firstRender 開始");
+            await JS.InvokeVoidAsync("console.log", $"[{timestamp}] 🟣 Solution3Component - GetTodosAsync を呼び出します... (#{callCount})");
+
+            todos = await TodoService.GetTodosAsync();
+
+            await JS.InvokeVoidAsync("console.log", $"[{DateTime.Now:HH:mm:ss.fff}] 🟣 Solution3Component - GetTodosAsync 完了");
+
+            StateHasChanged();
+        }
+    }
+
+    private Task PersistCallCount()
+    {
+        ApplicationState.PersistAsJson("comparisonSolution3CallCount", callCount);
+        return Task.CompletedTask;
+    }
+
+    public void Dispose()
+    {
+        persistingSubscription.Dispose();
+    }
+}

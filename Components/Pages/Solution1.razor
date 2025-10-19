@@ -1,0 +1,100 @@
+@page "/solution1"
+@rendermode InteractiveServer
+@using BlazorPrerenderingSample.Models
+@using BlazorPrerenderingSample.Services
+@using BlazorPrerenderingSample.Components.Shared
+@using Microsoft.JSInterop
+@inject ITodoService TodoService
+@inject PersistentComponentState ApplicationState
+@inject IJSRuntime JS
+@implements IDisposable
+
+<PageTitle>解決策（PersistentComponentState）</PageTitle>
+
+<h1>解決策ページ</h1>
+
+<div class="alert alert-success">
+    <strong>✅ 解決策：</strong>
+    このページでは、<code>PersistentComponentState</code> を使用することで、
+    プレレンダリング時に取得したデータをインタラクティブフェーズで再利用し、
+    API 呼び出しを <strong>1回に抑制</strong> しています。
+</div>
+
+<div class="alert alert-info">
+    <strong>📊 API 呼び出し回数：</strong> <span class="badge bg-success">@callCount 回</span>
+    <br />
+    <small>ブラウザのコンソール（F12）を開いて、ログを確認してください。</small>
+</div>
+
+<h2>仕組み</h2>
+<ol>
+    <li><strong>プレレンダリングフェーズ</strong>：API を呼び出してデータを取得し、PersistentComponentState に保存</li>
+    <li><strong>インタラクティブフェーズ</strong>：保存されたデータを復元して使用（API 呼び出しなし）</li>
+</ol>
+
+<h2>Todo リスト</h2>
+<TodoListDisplay Todos="@todos" />
+
+@code {
+    private List<Todo>? todos;
+    private PersistingComponentStateSubscription persistingSubscription;
+    private int callCount = 0;
+    private List<string> logs = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var timestamp = DateTime.Now.ToString("HH:mm:ss.fff");
+
+        // ログを記録（後でJSに出力）
+        logs.Add($"[{timestamp}] 🟢 Solution1.razor - OnInitializedAsync 開始");
+
+        // 永続化登録
+        persistingSubscription = ApplicationState.RegisterOnPersisting(PersistData);
+
+        // 既に保存されているカウントとデータがあれば復元（インタラクティブフェーズ）
+        if (ApplicationState.TryTakeFromJson<int>("solutionCallCount", out var restoredCount))
+        {
+            callCount = restoredCount;
+        }
+
+        if (ApplicationState.TryTakeFromJson<List<Todo>>("todos", out var restored))
+        {
+            logs.Add($"[{timestamp}] 🟢 Solution1.razor - データを復元（API 呼び出しなし）");
+            todos = restored;
+        }
+        else
+        {
+            callCount++;
+            // 保存されていなければ API を呼び出す（プレレンダリングフェーズのみ）
+            logs.Add($"[{timestamp}] 🟢 Solution1.razor - GetTodosAsync を呼び出します... (#{callCount})");
+            todos = await TodoService.GetTodosAsync();
+            logs.Add($"[{timestamp}] 🟢 Solution1.razor - GetTodosAsync 完了");
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && logs.Count > 0)
+        {
+            // プレレンダリング後、インタラクティブフェーズでブラウザコンソールにログを出力
+            foreach (var log in logs)
+            {
+                await JS.InvokeVoidAsync("console.log", log);
+            }
+        }
+    }
+
+    // データとカウントを永続化するメソッド
+    private Task PersistData()
+    {
+        ApplicationState.PersistAsJson("todos", todos);
+        ApplicationState.PersistAsJson("solutionCallCount", callCount);
+        return Task.CompletedTask;
+    }
+
+    // リソースのクリーンアップ
+    public void Dispose()
+    {
+        persistingSubscription.Dispose();
+    }
+}
